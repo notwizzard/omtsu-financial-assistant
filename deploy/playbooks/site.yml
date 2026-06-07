@@ -1,0 +1,8 @@
+---
+- name: Deploy FinAssistant (backend + frontend + Caddy)
+  hosts: web
+  become: true
+  gather_facts: true
+  roles:
+    - role: common
+    - role: app

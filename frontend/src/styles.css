@@ -1,0 +1,58 @@
+:root {
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--mantine-color-gray-0);
+  overscroll-behavior-y: none;
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Compact markdown inside chat bubbles */
+.chat-md {
+  font-size: 14px;
+}
+.chat-md p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.chat-md p + p {
+  margin-top: 0.5em;
+}
+.chat-md ul,
+.chat-md ol {
+  margin: 0.35em 0;
+  padding-left: 1.2em;
+  font-size: 14px;
+}
+.chat-md li {
+  margin: 0.15em 0;
+}
+.chat-md h1,
+.chat-md h2,
+.chat-md h3 {
+  font-size: 15px;
+  margin: 0.4em 0 0.2em;
+}
+.chat-md code {
+  font-size: 12px;
+}
+.chat-md :first-child {
+  margin-top: 0;
+}
+.chat-md :last-child {
+  margin-bottom: 0;
+}

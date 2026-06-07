@@ -1,0 +1,116 @@
+---
+- name: Ensure app directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0750"
+  loop:
+    - "{{ app_dir }}"
+    - "{{ app_dir }}/env"
+
+- name: Verify local env files exist
+  ansible.builtin.stat:
+    path: "{{ deploy_dir }}/env/{{ item }}"
+  delegate_to: localhost
+  become: false
+  register: env_stat
+  loop: "{{ env_files }}"
+
+- name: Fail if any env file is missing
+  ansible.builtin.fail:
+    msg: >-
+      Missing {{ deploy_dir }}/env/{{ item.item }} — copy it from the .example
+      template and fill it in before deploying.
+  when: not item.stat.exists
+  loop: "{{ env_stat.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Ship backend build context
+  ansible.posix.synchronize:
+    src: "{{ project_root }}/backend/"
+    dest: "{{ app_dir }}/backend/"
+    delete: true
+    rsync_opts:
+      - "--exclude=.venv"
+      - "--exclude=__pycache__"
+      - "--exclude=.env"
+      - "--exclude=.pytest_cache"
+      - "--exclude=.ruff_cache"
+
+- name: Ship frontend build context
+  ansible.posix.synchronize:
+    src: "{{ project_root }}/frontend/"
+    dest: "{{ app_dir }}/frontend/"
+    delete: true
+    rsync_opts:
+      - "--exclude=node_modules"
+      - "--exclude=dist"
+      - "--exclude=dev-dist"
+      - "--exclude=.env"
+
+- name: Copy production env files
+  ansible.builtin.copy:
+    src: "{{ deploy_dir }}/env/{{ item }}"
+    dest: "{{ app_dir }}/env/{{ item }}"
+    mode: "0600"
+  loop: "{{ env_files }}"
+  no_log: true
+  notify: Restart stack
+
+- name: Render production docker-compose file
+  ansible.builtin.template:
+    src: docker-compose.prod.yml.j2
+    dest: "{{ app_dir }}/docker-compose.prod.yml"
+    mode: "0644"
+  notify: Restart stack
+
+- name: Render Caddyfile
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: "{{ app_dir }}/Caddyfile"
+    mode: "0644"
+  notify: Restart stack
+
+- name: Build and start the stack (self-healing)
+  block:
+    - name: Build and start the stack
+      community.docker.docker_compose_v2:
+        project_src: "{{ app_dir }}"
+        files:
+          - docker-compose.prod.yml
+        project_name: "{{ compose_project }}"
+        state: present
+        build: always
+        pull: missing
+        remove_orphans: true
+      register: compose_up
+  rescue:
+    # A prior aborted run can leave half-created containers that block `up`
+    # with a name conflict. Tear the project down (volumes, incl. the DB, are
+    # kept) and retry — keeps the playbook idempotent and resilient.
+    - name: Recover — tear down stale containers (data volumes preserved)
+      community.docker.docker_compose_v2:
+        project_src: "{{ app_dir }}"
+        files:
+          - docker-compose.prod.yml
+        project_name: "{{ compose_project }}"
+        state: absent
+        remove_volumes: false
+        remove_orphans: true
+
+    - name: Retry — build and start the stack
+      community.docker.docker_compose_v2:
+        project_src: "{{ app_dir }}"
+        files:
+          - docker-compose.prod.yml
+        project_name: "{{ compose_project }}"
+        state: present
+        build: always
+        pull: missing
+        remove_orphans: true
+      register: compose_up
+
+- name: Show running services
+  ansible.builtin.debug:
+    var: compose_up.containers

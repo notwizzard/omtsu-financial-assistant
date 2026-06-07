@@ -1,0 +1,22 @@
+---
+# Non-secret deployment settings. Secrets live in deploy/env/*.env (gitignored).
+
+app_dir: /opt/finassistant
+compose_project: finassistant
+
+# Local paths (relative to the playbook). project_root is the monorepo root so we
+# can ship the backend/ and frontend/ build contexts to the server.
+deploy_dir: "{{ playbook_dir }}/.."
+project_root: "{{ playbook_dir }}/../.."
+
+# Env files that must exist locally under deploy/env/ before running.
+env_files:
+  - db.env
+  - backend.env
+
+# NOTE: domain / acme_email / dockerhub_* are NOT defined here on purpose.
+# This file is inventory-level group_vars/all, which OUTRANKS inventory.ini
+# [web:vars] in Ansible's precedence — defining domain here would silently
+# override what you set per-deployment. Their fallback defaults live in role
+# defaults (lowest precedence), so inventory.ini values win. Set domain and
+# acme_email in inventory.ini.

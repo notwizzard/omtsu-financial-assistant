@@ -1,0 +1,13 @@
+---
+# Optional Docker Hub auth — avoids anonymous pull rate limits.
+# Override in inventory.ini ([web:vars]); use a Personal Access Token.
+dockerhub_username: ""
+dockerhub_token: ""
+
+# DNS resolvers given to containers via the Docker daemon. Needed because some
+# hosts hand containers a 127.0.0.53 (systemd-resolved stub) that doesn't work
+# inside the container, breaking outbound DNS (ACME/OpenAI/S3). Override if you
+# must use specific resolvers.
+docker_dns:
+  - "8.8.8.8"
+  - "1.1.1.1"

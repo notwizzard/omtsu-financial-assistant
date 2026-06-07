@@ -1,0 +1,6 @@
+---
+# Lowest-precedence fallbacks. Override in inventory.ini ([web:vars]).
+# If domain stays "localhost", Caddy issues a self-signed cert from its internal
+# CA instead of a real Let's Encrypt one — so set your real domain in inventory.
+domain: "localhost"
+acme_email: ""

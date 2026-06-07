@@ -1,0 +1,55 @@
+# Managed by Ansible — do not edit on the server.
+name: {{ compose_project }}
+
+services:
+  db:
+    image: postgres:16-alpine
+    env_file:
+      - ./env/db.env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    env_file:
+      - ./env/backend.env
+    environment:
+      # Force the in-network DB host regardless of what backend.env says.
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      CORS_ORIGINS: "https://{{ domain }}"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

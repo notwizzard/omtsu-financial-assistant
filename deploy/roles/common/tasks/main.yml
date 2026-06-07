@@ -1,0 +1,90 @@
+---
+- name: Install base packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+      - rsync
+      - python3
+    state: present
+    update_cache: true
+
+- name: Create keyrings directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Add Docker GPG key
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+
+- name: Add Docker apt repository
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [arch={{ 'amd64' if ansible_architecture == 'x86_64' else 'arm64' }}
+      signed-by=/etc/apt/keyrings/docker.asc]
+      https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable
+    state: present
+    filename: docker
+
+- name: Install Docker Engine + Compose plugin
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+    state: present
+    update_cache: true
+
+- name: Ensure Docker is running and enabled
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+# Containers route out through the host; without IP forwarding they get
+# "network is unreachable" for any external address. Docker usually sets this,
+# but updates/reboots can reset it — enforce and persist it.
+- name: Enable IPv4 forwarding (container outbound networking)
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    sysctl_set: true
+    state: present
+    reload: true
+
+# Some hosts give containers a 127.0.0.53 resolver (systemd-resolved stub) that
+# doesn't work inside containers, breaking outbound DNS (ACME / OpenAI / S3).
+# Set explicit container DNS at the daemon level.
+- name: Configure Docker daemon DNS
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: "{{ {'dns': docker_dns} | to_nice_json }}\n"
+    mode: "0644"
+  register: docker_daemon_cfg
+
+- name: Restart Docker to apply DNS config
+  ansible.builtin.service:
+    name: docker
+    state: restarted
+  when: docker_daemon_cfg.changed
+
+- name: Install Docker SDK for Python (for community.docker)
+  ansible.builtin.apt:
+    name: python3-docker
+    state: present
+
+# Authenticated pulls have a much higher rate limit than anonymous ones.
+# Set dockerhub_username / dockerhub_token (a Personal Access Token) to enable.
+- name: Log in to Docker Hub (raises pull rate limit)
+  community.docker.docker_login:
+    username: "{{ dockerhub_username }}"
+    password: "{{ dockerhub_token }}"
+  when: dockerhub_username | default('') | length > 0
+  no_log: true

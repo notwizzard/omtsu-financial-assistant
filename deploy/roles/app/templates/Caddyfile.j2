@@ -1,0 +1,19 @@
+# Managed by Ansible — do not edit on the server.
+{
+{% if acme_email %}
+    email {{ acme_email }}
+{% endif %}
+}
+
+{{ domain }} {
+    encode zstd gzip
+
+    # Bigger bodies for receipt/file uploads.
+    request_body {
+        max_size 20MB
+    }
+
+    # The frontend container (nginx) serves the SPA and proxies /api -> backend.
+    # Caddy terminates TLS (automatic HTTPS via Let's Encrypt / ZeroSSL).
+    reverse_proxy frontend:80
+}
